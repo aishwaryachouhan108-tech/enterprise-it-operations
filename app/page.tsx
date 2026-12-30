@@ -2,8 +2,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../src/lib/supabase";
 
 type Incident = {
@@ -75,82 +73,36 @@ function BarRow({
 }
 
 export default function Home() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [checking, setChecking] = useState(true);
   const [incidents, setIncidents] = useState<Incident[]>([]);
-
-  // Current time is initialized after the browser loads.
-  const [now, setNow] = useState<number | null>(null);
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("Application");
-  const [priority, setPriority] = useState("Medium");
-  const [showForm, setShowForm] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  const [editingIncident, setEditingIncident] = useState<Incident | null>(null);
-  const [editStatus, setEditStatus] = useState("Open");
-  const [editAssignee, setEditAssignee] = useState("");
-  const [editRootCause, setEditRootCause] = useState("");
-  const [editResolution, setEditResolution] = useState("");
-  const [savingUpdate, setSavingUpdate] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
 
   const [statusFilter, setStatusFilter] = useState("All");
   const [priorityFilter, setPriorityFilter] = useState("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [search, setSearch] = useState("");
 
-  // Update the current time in the browser, not during prerendering.
   useEffect(() => {
     const updateNow = () => setNow(Date.now());
-
     updateNow();
 
     const intervalId = window.setInterval(updateNow, 60000);
-
     return () => window.clearInterval(intervalId);
   }, []);
 
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!mounted) return;
-
-      if (sessionError) setError(sessionError.message);
-
-      setSession(data.session);
-      setChecking(false);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, newSession) => {
-        setSession(newSession);
-      }
-    );
-
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!session) {
-      setIncidents([]);
-      return;
-    }
-
     async function loadIncidents() {
+      setLoading(true);
+
       const { data, error: fetchError } = await supabase
         .from("incidents")
         .select("*")
         .order("created_at", { ascending: false });
+
+      if (!mounted) return;
 
       if (fetchError) {
         setError(fetchError.message);
@@ -158,133 +110,16 @@ export default function Home() {
         setIncidents((data ?? []) as Incident[]);
         setError("");
       }
+
+      setLoading(false);
     }
 
     loadIncidents();
-  }, [session]);
 
-  async function login(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
-
-    const { error: loginError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (loginError) setError(loginError.message);
-  }
-
-  async function logout() {
-    const { error: logoutError } = await supabase.auth.signOut();
-
-    if (logoutError) setError(logoutError.message);
-  }
-
-  async function addIncident(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!title.trim()) {
-      setError("Please enter an incident title.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-    setSuccess("");
-
-    const slaHours: Record<string, number> = {
-      Critical: 4,
-      High: 8,
-      Medium: 24,
-      Low: 72,
+    return () => {
+      mounted = false;
     };
-
-    const deadline = new Date(
-      Date.now() + (slaHours[priority] ?? 24) * 3600000
-    ).toISOString();
-
-    const { data, error: insertError } = await supabase
-      .from("incidents")
-      .insert({
-        title: title.trim(),
-        description: description.trim() || null,
-        category,
-        priority,
-        status: "Open",
-        assigned_to: "Unassigned",
-        sla_deadline: deadline,
-      })
-      .select("*")
-      .single();
-
-    if (insertError) {
-      setError(insertError.message);
-    } else {
-      setIncidents((previous) => [data as Incident, ...previous]);
-      setTitle("");
-      setDescription("");
-      setCategory("Application");
-      setPriority("Medium");
-      setShowForm(false);
-      setSuccess("Incident created and saved successfully.");
-    }
-
-    setLoading(false);
-  }
-
-  function startEditing(item: Incident) {
-    setEditingIncident(item);
-    setEditStatus(item.status || "Open");
-    setEditAssignee(item.assigned_to || "");
-    setEditRootCause(item.root_cause || "");
-    setEditResolution(item.resolution_notes || "");
-    setError("");
-    setSuccess("");
-  }
-
-  async function saveIncidentUpdate(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!editingIncident) return;
-
-    setSavingUpdate(true);
-    setError("");
-    setSuccess("");
-
-    const updates = {
-      status: editStatus,
-      assigned_to: editAssignee.trim() || "Unassigned",
-      root_cause: editRootCause.trim() || null,
-      resolution_notes: editResolution.trim() || null,
-      resolved_at:
-        editStatus === "Resolved"
-          ? editingIncident.resolved_at || new Date().toISOString()
-          : null,
-    };
-
-    const { data, error: updateError } = await supabase
-      .from("incidents")
-      .update(updates)
-      .eq("id", editingIncident.id)
-      .select("*")
-      .single();
-
-    if (updateError) {
-      setError(updateError.message);
-    } else {
-      setIncidents((previous) =>
-        previous.map((item) =>
-          item.id === editingIncident.id ? (data as Incident) : item
-        )
-      );
-
-      setEditingIncident(null);
-      setSuccess("Incident details updated successfully.");
-    }
-
-    setSavingUpdate(false);
-  }
+  }, []);
 
   const openCount = incidents.filter(
     (item) => item.status === "Open"
@@ -377,57 +212,10 @@ export default function Home() {
     );
   });
 
-  if (checking) {
+  if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-100 text-slate-700">
-        Checking login...
-      </main>
-    );
-  }
-
-  if (!session) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 p-5">
-        <form
-          onSubmit={login}
-          className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl"
-        >
-          <h1 className="text-3xl font-bold text-slate-900">
-            NEXUS<span className="text-cyan-600">OPS</span>
-          </h1>
-
-          <p className="mb-7 mt-2 text-sm text-slate-500">
-            Enterprise IT Operations Login
-          </p>
-
-          <label className="text-sm font-semibold">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mb-4 mt-2 w-full rounded-lg border p-3"
-            placeholder="Enter your email"
-          />
-
-          <label className="text-sm font-semibold">Password</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mb-5 mt-2 w-full rounded-lg border p-3"
-            placeholder="Enter your password"
-          />
-
-          {error && (
-            <p className="mb-4 text-sm text-red-600">{error}</p>
-          )}
-
-          <button className="w-full rounded-lg bg-slate-900 p-3 font-semibold text-white hover:bg-slate-800">
-            Login
-          </button>
-        </form>
+        Loading NEXUS OPS dashboard...
       </main>
     );
   }
@@ -475,97 +263,25 @@ export default function Home() {
             </h2>
           </div>
 
-          <button
-            onClick={logout}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-700"
-          >
-            Logout
-          </button>
+          <span className="rounded-full bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+            Public Read-Only View
+          </span>
         </header>
 
         <div className="p-5 md:p-9">
-          <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-bold">
-                Good morning, Admin
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Monitor incidents and IT service performance.
-              </p>
-            </div>
-
-            <button
-              onClick={() => {
-                setShowForm((value) => !value);
-                setError("");
-                setSuccess("");
-              }}
-              className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700"
-            >
-              {showForm ? "Cancel" : "+ Create Incident"}
-            </button>
+          <div className="mb-7">
+            <h2 className="text-2xl font-bold">
+              Welcome to NEXUS OPS
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Monitor incidents and IT service performance.
+            </p>
           </div>
 
           {error && (
-            <p className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
-          {success && (
-            <p className="mb-5 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
-              {success}
-            </p>
-          )}
-
-          {showForm && (
-            <form
-              onSubmit={addIncident}
-              className="mb-7 grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-4"
-            >
-              <input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Describe the incident"
-                className="rounded-lg border p-3 text-sm md:col-span-2"
-              />
-
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="rounded-lg border p-3 text-sm"
-              >
-                {categories.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                className="rounded-lg border p-3 text-sm"
-              >
-                {priorities.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Additional incident details (optional)"
-                rows={3}
-                className="rounded-lg border p-3 text-sm md:col-span-4"
-              />
-
-              <button
-                disabled={loading}
-                className="rounded-lg bg-cyan-700 p-3 text-white hover:bg-cyan-800 disabled:opacity-60 md:col-span-4"
-              >
-                {loading ? "Saving..." : "Save Incident"}
-              </button>
-            </form>
+            <div className="mb-5 rounded-lg bg-red-50 p-4 text-sm text-red-700">
+              Unable to load incident data: {error}
+            </div>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -627,7 +343,7 @@ export default function Home() {
             <div className="mb-5">
               <h3 className="font-bold">Reports & Analytics</h3>
               <p className="mt-1 text-xs text-slate-500">
-                Live analysis calculated from incident records stored in Supabase.
+                Analysis calculated from incident records stored in Supabase.
               </p>
             </div>
 
@@ -673,8 +389,7 @@ export default function Home() {
                       key={value}
                       label={value}
                       count={
-                        incidents.filter((item) => item.priority === value)
-                          .length
+                        incidents.filter((item) => item.priority === value).length
                       }
                       total={incidents.length}
                       color={
@@ -701,8 +416,7 @@ export default function Home() {
                       key={value}
                       label={value}
                       count={
-                        incidents.filter((item) => item.category === value)
-                          .length
+                        incidents.filter((item) => item.category === value).length
                       }
                       total={incidents.length}
                       color="bg-cyan-600"
@@ -721,8 +435,7 @@ export default function Home() {
                       key={value}
                       label={value}
                       count={
-                        incidents.filter((item) => item.status === value)
-                          .length
+                        incidents.filter((item) => item.status === value).length
                       }
                       total={incidents.length}
                       color={
@@ -744,39 +457,29 @@ export default function Home() {
                 <div className="space-y-3 text-sm text-slate-600">
                   <div className="flex justify-between">
                     <span>Total tracked incidents</span>
-                    <strong className="text-slate-900">
-                      {incidents.length}
-                    </strong>
+                    <strong className="text-slate-900">{incidents.length}</strong>
                   </div>
-
                   <div className="flex justify-between">
                     <span>Unresolved incidents</span>
                     <strong className="text-slate-900">
                       {openCount + progressCount}
                     </strong>
                   </div>
-
                   <div className="flex justify-between">
                     <span>Incidents with SLA deadline</span>
-                    <strong className="text-slate-900">
-                      {slaTracked.length}
-                    </strong>
+                    <strong className="text-slate-900">{slaTracked.length}</strong>
                   </div>
-
                   <div className="flex justify-between">
                     <span>Records with required fields missing</span>
-                    <strong className="text-slate-900">
-                      {dataQualityIssues}
-                    </strong>
+                    <strong className="text-slate-900">{dataQualityIssues}</strong>
                   </div>
                 </div>
               </div>
             </div>
 
             <p className="mt-5 border-t pt-4 text-xs text-slate-500">
-              Note: Average resolution time uses resolved records with a
-              recorded resolution timestamp. Analytics update when incident
-              data changes.
+              Average resolution time uses resolved records with a recorded
+              resolution timestamp. Analytics are calculated from available records.
             </p>
           </section>
 
@@ -789,11 +492,7 @@ export default function Home() {
 
               <div className="mt-7 space-y-5">
                 {[
-                  {
-                    label: "Open",
-                    count: openCount,
-                    color: "bg-red-500",
-                  },
+                  { label: "Open", count: openCount, color: "bg-red-500" },
                   {
                     label: "In Progress",
                     count: progressCount,
@@ -828,10 +527,7 @@ export default function Home() {
                   "Database services",
                   "Network services",
                 ].map((service) => (
-                  <div
-                    key={service}
-                    className="flex justify-between text-sm"
-                  >
+                  <div key={service} className="flex justify-between text-sm">
                     <span>{service}</span>
                     <span className="font-semibold text-emerald-600">
                       Operational
@@ -851,7 +547,7 @@ export default function Home() {
               <div className="mb-4">
                 <h3 className="font-bold">Incident Register</h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Search and filter incidents stored in Supabase.
+                  Search and filter publicly viewable incident records.
                 </p>
               </div>
 
@@ -860,7 +556,7 @@ export default function Home() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search title, ID, assignee..."
-                  className="rounded-lg border p-2 text-sm md:col-span-1"
+                  className="rounded-lg border p-2 text-sm"
                 />
 
                 <select
@@ -910,7 +606,6 @@ export default function Home() {
                       "Assignee",
                       "Reported",
                       "SLA Deadline",
-                      "Action",
                     ].map((value) => (
                       <th
                         key={value}
@@ -926,17 +621,13 @@ export default function Home() {
                   {filtered.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50">
                       <td className="px-5 py-4">
-                        <p className="font-semibold">
-                          INC-{1000 + item.id}
-                        </p>
+                        <p className="font-semibold">INC-{1000 + item.id}</p>
                         <p className="mt-1 text-xs text-slate-500">
                           {item.title}
                         </p>
                       </td>
 
-                      <td className="px-5 py-4">
-                        {item.category || "-"}
-                      </td>
+                      <td className="px-5 py-4">{item.category || "-"}</td>
 
                       <td className="px-5 py-4">
                         <span
@@ -971,24 +662,12 @@ export default function Home() {
                           ? new Date(item.sla_deadline).toLocaleString()
                           : "Not set"}
                       </td>
-
-                      <td className="px-5 py-4">
-                        <button
-                          onClick={() => startEditing(item)}
-                          className="whitespace-nowrap rounded-lg border border-cyan-700 px-3 py-2 text-xs font-semibold text-cyan-800 hover:bg-cyan-50"
-                        >
-                          Manage
-                        </button>
-                      </td>
                     </tr>
                   ))}
 
                   {filtered.length === 0 && (
                     <tr>
-                      <td
-                        colSpan={8}
-                        className="p-8 text-center text-slate-500"
-                      >
+                      <td colSpan={7} className="p-8 text-center text-slate-500">
                         No incidents match the selected filters.
                       </td>
                     </tr>
@@ -1002,104 +681,10 @@ export default function Home() {
             </div>
           </div>
 
-          {editingIncident && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4">
-              <form
-                onSubmit={saveIncidentUpdate}
-                className="my-8 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"
-              >
-                <div className="mb-5 flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase text-cyan-700">
-                      Incident management
-                    </p>
-                    <h3 className="mt-1 text-xl font-bold">
-                      INC-{1000 + editingIncident.id}
-                    </h3>
-                    <p className="mt-1 text-sm text-slate-600">
-                      {editingIncident.title}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setEditingIncident(null)}
-                    className="rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100"
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm font-semibold">
-                    Status
-                    <select
-                      value={editStatus}
-                      onChange={(e) => setEditStatus(e.target.value)}
-                      className="mt-2 w-full rounded-lg border p-3 font-normal"
-                    >
-                      {statuses.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="text-sm font-semibold">
-                    Assigned to
-                    <input
-                      value={editAssignee}
-                      onChange={(e) => setEditAssignee(e.target.value)}
-                      placeholder="Team or owner name"
-                      className="mt-2 w-full rounded-lg border p-3 font-normal"
-                    />
-                  </label>
-
-                  <label className="text-sm font-semibold sm:col-span-2">
-                    Root cause analysis
-                    <textarea
-                      value={editRootCause}
-                      onChange={(e) => setEditRootCause(e.target.value)}
-                      rows={3}
-                      placeholder="Describe the identified or suspected root cause"
-                      className="mt-2 w-full rounded-lg border p-3 font-normal"
-                    />
-                  </label>
-
-                  <label className="text-sm font-semibold sm:col-span-2">
-                    Resolution notes
-                    <textarea
-                      value={editResolution}
-                      onChange={(e) => setEditResolution(e.target.value)}
-                      rows={3}
-                      placeholder="Document the resolution or next steps"
-                      className="mt-2 w-full rounded-lg border p-3 font-normal"
-                    />
-                  </label>
-                </div>
-
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditingIncident(null)}
-                    className="rounded-lg border px-5 py-3 text-sm font-semibold hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={savingUpdate}
-                    className="rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
-                  >
-                    {savingUpdate ? "Saving..." : "Save Changes"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
           <footer className="mt-8 pb-5 text-center text-xs text-slate-400">
             NEXUS OPS · Enterprise IT Operations & Incident Monitoring Platform
+            <br />
+            Public read-only demonstration dashboard
           </footer>
         </div>
       </section>
