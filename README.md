@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NEXUS OPS – Enterprise IT Operations & Incident Monitoring Platform
+
+An enterprise-style IT operations dashboard built to monitor incidents, track service-level agreements (SLAs), analyze operational performance, and manage incident resolution.
+
+## Project Overview
+
+NEXUS OPS is a web-based IT operations monitoring platform designed to help IT support teams manage incidents through a centralized dashboard.
+
+The platform integrates Supabase for authentication and incident data storage, with real-time dashboard analytics and incident management capabilities.
+
+## Key Features
+
+- **Incident Management:** Create, view, assign, update, and resolve IT incidents.
+- **Incident Lifecycle Tracking:** Monitor Open, In Progress, and Resolved incidents.
+- **SLA Monitoring:** Track incident deadlines based on priority.
+- **Priority-Based SLA Targets:**
+  - Critical: 4 hours
+  - High: 8 hours
+  - Medium: 24 hours
+  - Low: 72 hours
+- **Reports & Analytics:** Monitor resolution rates, average resolution time, and incident distribution.
+- **Advanced Filters:** Search and filter incidents by status, priority, and category.
+- **Data Quality Monitoring:** Identify records with missing required fields.
+- **Incident Register:** View incident details, assignees, reported dates, and SLA deadlines.
+- **Authentication:** Supabase-based user authentication.
+
+## Technology Stack
+
+- Frontend: Next.js, React, TypeScript
+- Styling: Tailwind CSS
+- Backend & Database: Supabase, PostgreSQL
+- Authentication: Supabase Auth
+- Version Control: Git & GitHub
+
+## Dashboard Modules
+
+1. Incident Status Overview
+2. SLA Monitoring
+3. Reports & Analytics
+4. Service Health Indicators
+5. Incident Register
+
+**Note:** Service Health indicators currently use illustrative sample monitoring data. They do not represent live infrastructure monitoring.
 
 ## Getting Started
 
-First, run the development server:
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/aishwaryachouhan108-tech/enterprise-it-operations.git
+cd enterprise-it-operations
+```
+
+### 2. Install Dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env.local` file in the project root:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_publishable_key
+```
+
+Use your own Supabase project credentials. Never expose secret keys in frontend code or commit environment files.
+
+### 4. Run Development Server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Database
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The application uses Supabase PostgreSQL to store incident records, including:
 
-## Learn More
+- Incident ID
+- Title and Description
+- Priority and Status
+- Category and Assignee
+- Root Cause and Resolution Notes
+- SLA Deadline
+- Resolution Timestamp
 
-To learn more about Next.js, take a look at the following resources:
+Row Level Security (RLS) is used to control database access.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Project Purpose
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+This project demonstrates practical implementation of IT operations workflows, incident lifecycle management, SLA tracking, database integration, and operational reporting through a centralized web application.
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Project:** NEXUS OPS  
+**Category:** Enterprise IT Operations / Incident Management  
+**Developer:** Aishwarya Singh Chouhan
+</
